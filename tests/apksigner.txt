@@ -1,0 +1,21 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): false
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=DeskKeys local test build
+Signer #1 certificate SHA-256 digest: 9ba40fef2d3c594afdfc71687af698974eb8535d4f09220764f298758c6aa4a7
+Signer #1 certificate SHA-1 digest: e8d10b9aaf19dcdfbf0d3644efcb7f02e5340423
+Signer #1 certificate MD5 digest: 3ee830cea731174c5d143d61319ba3b1
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 3072
+Signer #1 public key SHA-256 digest: 8893781b68c3b3c91815ee0a87b9703ef3adf79f359c11808638bf7146cff0e9
+Signer #1 public key SHA-1 digest: 50d29d62581349dc84b71e8bbc245f50d1eef838
+Signer #1 public key MD5 digest: af3c711a2809a3fced2aca9f80f845ee
+package: dev.deskkeys.rustdeskweb
+uses-permission: name='android.permission.INTERNET'
+uses-permission: name='android.permission.CAPTURE_KEYBOARD'
+7735091ed44f606d60f3ee8d6a31d77afc718fbb198e3e2fbb907eb345cc45db  DeskKeys-1.0.apk

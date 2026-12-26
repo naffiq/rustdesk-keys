@@ -1,0 +1,6 @@
+Alt + F4|Alt+Tab получен приложением
+Alt + Shift + TAB|Alt+Tab получен приложением
+Alt + TAB|Alt+Tab получен приложением
+Ctrl + C|Alt+Tab получен приложением
+Ctrl + V|Alt+Tab получен приложением
+Win + TAB|Alt+Tab получен приложением
