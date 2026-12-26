@@ -88,7 +88,8 @@ jobs:
           git -C "$FLUTTER_ROOT" apply "$PWD/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
           cd flutter
           flutter pub get --enforce-lockfile
-          flutter test --no-pub test/input_modifier_utils_test.dart test/keyboard_shortcuts_test.dart
+          flutter test --no-pub test/input_modifier_utils_test.dart test/keyboard_shortcuts_test.dart \
+            test/super_keys_test.dart test/hyprland_keys_test.dart
       - uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779
         id: ndk
         with:
