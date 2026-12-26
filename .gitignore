@@ -1,0 +1,11 @@
+.local-signing/
+out/
+*.apk
+*.idsig
+*.p12
+__pycache__/
+!/downloads/DeskKeys-1.0.apk
+*.jks
+*.keystore
+local.properties
+.env
