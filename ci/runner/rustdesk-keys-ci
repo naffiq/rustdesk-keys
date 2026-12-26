@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Host side of the local CI: on | off | status | log | build | loop
+set -euo pipefail
+repo=naffiq/rustdesk-keys
+image=localhost/rustdesk-keys-ci
+name=rustdesk-keys-ci
+unit=rustdesk-keys-ci.service
+
+keyring_locked() {  # gh hangs on a locked keyring, so look first
+  [[ $(timeout 5 busctl --user get-property org.freedesktop.secrets \
+    /org/freedesktop/secrets/aliases/default org.freedesktop.Secret.Collection Locked 2>/dev/null) != 'b false' ]]
+}
+
+case "${1:-}" in
+  build) podman build -t "$image" "${2:?folder with the Containerfile}" ;;
+  on)
+    systemctl --user enable --now "$unit"
+    timeout 20 gh variable set LOCAL_RUNNER -R "$repo" --body on ;;
+  off)
+    # New builds go to GitHub first, then the runner stops. A running job is interrupted.
+    timeout 20 gh variable set LOCAL_RUNNER -R "$repo" --body off || echo 'GitHub was not told: pull request builds will wait for this computer' >&2
+    systemctl --user disable --now "$unit" ;;
+  status)
+    systemctl --user --no-pager status "$unit" | head -5 || true
+    podman ps --filter "name=$name" --format '{{.Names}} {{.Status}}' ;;
+  log) journalctl --user -u "$unit" -f ;;
+  loop)
+    trap 'podman rm -f -t 5 "$name" >/dev/null 2>&1; exit 0' TERM INT
+    while :; do
+      if keyring_locked; then
+        [[ ${told:-} ]] || echo 'Waiting for the keyring to be unlocked'
+        told=1; sleep 20 & wait $!; continue
+      fi
+      told=
+      podman rm -f "$name" >/dev/null 2>&1 || true
+      if ! jit=$(timeout 30 gh api -X POST "repos/$repo/actions/runners/generate-jitconfig" \
+          -f "name=pc-$(date +%s)" -F runner_group_id=1 -f 'labels[]=rustdesk-keys-pc' \
+          -f work_folder=_work --jq .encoded_jit_config); then
+        echo 'Could not register with GitHub, retrying in a minute'; sleep 60 & wait $!; continue
+      fi
+      # The one-job credential goes through the environment, not the command line.
+      JIT=$jit podman run --rm --name "$name" --env JIT --init \
+        --cap-add NET_ADMIN --cpus 8 --cpu-shares 128 --memory 16g --memory-swap 16g --pids-limit 8192 \
+        --volume rustdesk-keys-ci-cache:/cache \
+        "$image" bash -c 'c=$JIT; unset JIT; exec ./run.sh --jitconfig "$c"' & wait $! || true
+      sleep 5 & wait $!
+    done ;;
+  *) echo "Usage: ${0##*/} on|off|status|log|build <folder>" >&2; exit 2 ;;
+esac

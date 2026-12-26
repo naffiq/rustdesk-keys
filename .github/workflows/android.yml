@@ -9,9 +9,11 @@ on:
 permissions:
   contents: read
 
+# Pull requests from this repository build on the owner's computer while the LOCAL_RUNNER variable is "on".
+# Forks, main and tags always build on GitHub. See ci/runner.
 jobs:
   bridge:
-    runs-on: ubuntu-22.04
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.LOCAL_RUNNER == 'on' && 'rustdesk-keys-pc' || 'ubuntu-22.04' }}
     timeout-minutes: 65
     defaults:
       run:
@@ -55,7 +57,7 @@ jobs:
 
   android:
     needs: bridge
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.LOCAL_RUNNER == 'on' && 'rustdesk-keys-pc' || 'ubuntu-24.04' }}
     timeout-minutes: 150
     defaults:
       run:
@@ -85,7 +87,9 @@ jobs:
           path: upstream
       - name: Apply upstream Flutter fix and test shortcuts
         run: |
-          git -C "$FLUTTER_ROOT" apply "$PWD/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
+          fix="$PWD/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
+          # The local runner keeps Flutter between jobs, so the fix may already be there.
+          git -C "$FLUTTER_ROOT" apply --reverse --check "$fix" 2>/dev/null || git -C "$FLUTTER_ROOT" apply "$fix"
           cd flutter
           flutter pub get --enforce-lockfile
           flutter test --no-pub test/input_modifier_utils_test.dart test/keyboard_shortcuts_test.dart
@@ -112,6 +116,11 @@ jobs:
           VCPKG_BINARY_SOURCES: clear
         run: |
           export PATH="$JAVA_HOME/bin:$PATH"
+          if [[ -n "${LOCAL_CACHE:-}" ]]; then
+            export VCPKG_BINARY_SOURCES="clear;files,$LOCAL_CACHE/vcpkg-binary,readwrite"
+            mkdir -p "$LOCAL_CACHE/target"
+            ln -s "$LOCAL_CACHE/target" target
+          fi
           ./flutter/build_android_deps.sh arm64-v8a
           cargo install cargo-ndk --version 3.1.2 --locked
           ./flutter/ndk_arm64.sh

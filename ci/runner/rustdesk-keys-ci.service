@@ -1,0 +1,12 @@
+[Unit]
+Description=Local GitHub Actions runner for rustdesk-keys
+
+[Service]
+ExecStart=%h/.local/bin/rustdesk-keys-ci loop
+Restart=on-failure
+RestartSec=30
+Nice=15
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target
