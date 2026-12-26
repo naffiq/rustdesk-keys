@@ -112,7 +112,7 @@ index e078818..727b990 100644
   Don't delete the meta-data below.
               This is used by the Flutter tool to generate GeneratedPluginRegistrant.java
 diff --git a/flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainActivity.kt b/flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainActivity.kt
-index 276188f..72e6176 100644
+index 276188f..9e03828 100644
 --- a/flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainActivity.kt
 +++ b/flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainActivity.kt
 @@ -2,7 +2,6 @@ package com.carriez.flutter_hbb
@@ -163,7 +163,7 @@ index 276188f..72e6176 100644
          flutterMethodChannel = MethodChannel(
              flutterEngine.dartExecutor.binaryMessenger,
              channelTag
-@@ -100,17 +87,37 @@ class MainActivity : FlutterActivity() {
+@@ -100,17 +87,55 @@ class MainActivity : FlutterActivity() {
          }
      }
  
@@ -178,10 +178,28 @@ index 276188f..72e6176 100644
 +    // The public API is present from Android 16 QPR2. Keep the upstream
 +    // compile SDK and degrade to ordinary hardware keys on older systems.
 +    private var captureRequested = false
++    private var samsungMetaRequested = false
++
++    // One UI keeps Meta for its own launcher unless the window asks for it.
++    // This vendor call covers DeX versions without the public capture API.
++    private fun requestSamsungMetaKey(enabled: Boolean) {
++        if (samsungMetaRequested == enabled) return
++        try {
++            val type = Class.forName("com.samsung.android.view.SemWindowManager")
++            val manager = type.getMethod("getInstance").invoke(null) ?: return
++            type.getDeclaredMethod("requestMetaKeyEvent",
++                android.content.ComponentName::class.java, Boolean::class.javaPrimitiveType!!)
++                .invoke(manager, componentName, enabled)
++            samsungMetaRequested = enabled
++        } catch (_: ReflectiveOperationException) {
++        } catch (_: SecurityException) {
++        }
++    }
 +
 +    private fun applyKeyboardCapture(focused: Boolean): Boolean {
-+        if (Build.VERSION.SDK_INT < 36) return false
 +        val enabled = focused && captureRequested
++        requestSamsungMetaKey(enabled)
++        if (Build.VERSION.SDK_INT < 36) return false
 +        if (enabled && checkSelfPermission("android.permission.CAPTURE_KEYBOARD") !=
 +            android.content.pm.PackageManager.PERMISSION_GRANTED) return false
 +        return try {
@@ -209,7 +227,7 @@ index 276188f..72e6176 100644
      override fun dispatchKeyEvent(event: KeyEvent): Boolean {
          if (event.action == KeyEvent.ACTION_DOWN &&
              KeyEvent.isModifierKey(event.keyCode) && currentFocus == null) {
-@@ -120,13 +127,6 @@ class MainActivity : FlutterActivity() {
+@@ -120,13 +145,6 @@ class MainActivity : FlutterActivity() {
          return super.dispatchKeyEvent(event)
      }
  
@@ -223,7 +241,7 @@ index 276188f..72e6176 100644
      override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
          super.onActivityResult(requestCode, resultCode, data)
          if (documentPicker.onResult(requestCode, resultCode, data)) return
-@@ -240,9 +240,6 @@ class MainActivity : FlutterActivity() {
+@@ -240,9 +258,6 @@ class MainActivity : FlutterActivity() {
              }
              return
          }
@@ -233,7 +251,7 @@ index 276188f..72e6176 100644
      }
  
      override fun onCreate(savedInstanceState: Bundle?) {
-@@ -256,67 +253,27 @@ class MainActivity : FlutterActivity() {
+@@ -256,67 +271,27 @@ class MainActivity : FlutterActivity() {
      override fun onDestroy() {
          documentPicker.close()
          Log.e(logTag, "onDestroy")
@@ -311,7 +329,7 @@ index 276188f..72e6176 100644
                  "check_permission" -> {
                      if (call.arguments is String) {
                          result.success(XXPermissions.isGranted(context, call.arguments as String))
-@@ -340,44 +297,6 @@ class MainActivity : FlutterActivity() {
+@@ -340,44 +315,6 @@ class MainActivity : FlutterActivity() {
                          result.success(false)
                      }
                  }
@@ -356,7 +374,7 @@ index 276188f..72e6176 100644
                  "enable_soft_keyboard" -> {
                      // https://blog.csdn.net/hanye2020/article/details/105553780
                      if (call.arguments as Boolean) {
-@@ -392,21 +311,6 @@ class MainActivity : FlutterActivity() {
+@@ -392,21 +329,6 @@ class MainActivity : FlutterActivity() {
                      rdClipboardManager?.syncClipboard(true)
                      result.success(true)
                  }
@@ -378,7 +396,7 @@ index 276188f..72e6176 100644
                  SYNC_APP_DIR_CONFIG_PATH -> {
                      if (call.arguments is String) {
                          val prefs = getSharedPreferences(KEY_SHARED_PREFERENCES, MODE_PRIVATE)
-@@ -660,7 +564,7 @@ class MainActivity : FlutterActivity() {
+@@ -660,7 +582,7 @@ class MainActivity : FlutterActivity() {
                  GET_VALUE -> {
                      if (call.arguments is String) {
                          if (call.arguments == KEY_IS_SUPPORT_VOICE_CALL) {
@@ -387,7 +405,7 @@ index 276188f..72e6176 100644
                          } else {
                              result.error("-1", "No such key", null)
                          }
-@@ -668,12 +572,6 @@ class MainActivity : FlutterActivity() {
+@@ -668,12 +590,6 @@ class MainActivity : FlutterActivity() {
                          result.success(null)
                      }
                  }
@@ -400,7 +418,7 @@ index 276188f..72e6176 100644
                  else -> {
                      result.error("-1", "No such method", null)
                  }
-@@ -981,57 +879,4 @@ class MainActivity : FlutterActivity() {
+@@ -981,57 +897,4 @@ class MainActivity : FlutterActivity() {
          result.put("codecs", codecArray)
          FFI.setCodecInfo(result.toString())
      }
@@ -480,10 +498,18 @@ index 24ec053..380fcf5 100644
 -    external fun setInputServiceOpen(open: Boolean)
  }
 diff --git a/flutter/lib/mobile/pages/remote_page.dart b/flutter/lib/mobile/pages/remote_page.dart
-index 331be08..d5a27ef 100644
+index 331be08..303e7d9 100644
 --- a/flutter/lib/mobile/pages/remote_page.dart
 +++ b/flutter/lib/mobile/pages/remote_page.dart
-@@ -89,7 +89,77 @@ class RemotePage extends StatefulWidget {
+@@ -8,6 +8,7 @@ import 'package:flutter_hbb/consts.dart';
+ import 'package:flutter_hbb/mobile/widgets/floating_mouse.dart';
+ import 'package:flutter_hbb/mobile/widgets/floating_mouse_widgets.dart';
+ import 'package:flutter_hbb/mobile/widgets/gesture_help.dart';
++import 'package:flutter_hbb/mobile/widgets/hyprland_keys.dart';
+ import 'package:flutter_hbb/models/chat_model.dart';
+ import 'package:flutter_keyboard_visibility/flutter_keyboard_visibility.dart';
+ import 'package:flutter_svg/svg.dart';
+@@ -89,7 +90,74 @@ class RemotePage extends StatefulWidget {
  
  class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
    Timer? _timer;
@@ -497,18 +523,23 @@ index 331be08..d5a27ef 100644
 +  void _syncKeyboardCapture() {
 +    if (!isAndroid) return;
 +    final model = gFFI.ffiModel;
-+    final request = _firstFrame &&
-+        _captureEnabled &&
++    final canInput = _firstFrame &&
 +        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
-+        _physicalFocusNode.hasPrimaryFocus &&
 +        model.pi.isSet.isTrue &&
 +        model.keyboard &&
 +        !model.viewOnly;
++    final request =
++        canInput && _captureEnabled && _physicalFocusNode.hasPrimaryFocus;
++    // Also without capture: a Super left down keeps the remote recording.
++    if (!canInput || !_physicalFocusNode.hasFocus) {
++      inputModel.superKeys.releaseAll();
++    }
 +    if (_captureRequested == request) return;
 +    _captureRequested = request;
 +    if (!request) {
 +      _escapeTimer?.cancel();
 +      inputModel.enterOrLeave(false);
++      inputModel.superKeys.releaseAll();
 +    }
 +    gFFI.invokeMethod('capture_keyboard', request);
 +  }
@@ -526,17 +557,16 @@ index 331be08..d5a27ef 100644
 +  }
 +
 +  Future<void> _showKeyboardMenu() async {
-+    final result = await showDialog<String>(
++    final isLinux = gFFI.ffiModel.pi.platform == kPeerPlatformLinux;
++    final result = await showDialog<Object>(
 +      context: context,
 +      builder: (dialog) => SimpleDialog(
 +        children: [
-+          for (final key in ['DeX', 'Alt+Tab', 'Alt+Shift+Tab', 'Win+Tab', 'Alt+F4'])
-+            SimpleDialogOption(
-+              onPressed: () => Navigator.pop(dialog, key),
-+              child: Text(key == 'DeX'
-+                  ? 'DeX • ${_captureEnabled ? "ON" : "OFF"}  (Esc)'
-+                  : key),
-+            ),
++          SimpleDialogOption(
++            onPressed: () => Navigator.pop(dialog, 'DeX'),
++            child: Text('DeX • ${_captureEnabled ? "ON" : "OFF"}  (Esc)'),
++          ),
++          if (isLinux) ...hyprlandMenu(dialog),
 +        ],
 +      ),
 +    );
@@ -549,20 +579,13 @@ index 331be08..d5a27ef 100644
 +      return;
 +    }
 +    if (!gFFI.ffiModel.keyboard || gFFI.ffiModel.viewOnly) return;
-+    bind.sessionInputKey(
-+        sessionId: sessionId,
-+        name: result.endsWith('F4') ? 'VK_F4' : 'VK_TAB',
-+        down: false,
-+        press: true,
-+        alt: result.startsWith('Alt'),
-+        ctrl: false,
-+        shift: result.contains('Shift'),
-+        command: result.startsWith('Win'));
++    if (result is HyprlandKey) inputModel.superKeys.chord(result.keys);
 +  }
++
    bool _showGestureHelp = false;
    String _value = '';
    Orientation? _currentOrientation;
-@@ -137,6 +207,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
+@@ -137,6 +205,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
      });
      WakelockManager.enable(_uniqueKey);
      _physicalFocusNode.requestFocus();
@@ -571,16 +594,21 @@ index 331be08..d5a27ef 100644
      HardwareKeyboard.instance.addHandler(_handleLocalKeyEvent);
      gFFI.inputModel.listenToMouse(true);
      gFFI.qualityMonitorModel.checkShowQualityMonitor(sessionId);
-@@ -159,6 +231,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
+@@ -159,6 +229,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
        // side effect of registering callbacks (inside toolbarControls) is
        // what we want here.
        if (mounted) {
 +        _firstFrame = true;
 +        _syncKeyboardCapture();
++        // Runs after every reconnect. The peer does not release modifiers when
++        // a connection breaks.
++        if (isAndroid && gFFI.ffiModel.pi.platform == kPeerPlatformLinux) {
++          inputModel.superKeys.releaseStale();
++        }
          toolbarControls(context, widget.id, gFFI);
          // Mobile has no DesktopTabController, so tab-switch shortcuts will
          // log a no-handler debug line if a user binds one.
-@@ -186,6 +260,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
+@@ -186,6 +263,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
  
    @override
    Future<void> dispose() async {
@@ -592,7 +620,24 @@ index 331be08..d5a27ef 100644
      HardwareKeyboard.instance.removeHandler(_handleLocalKeyEvent);
      WidgetsBinding.instance.removeObserver(this);
      // Close the session up-front. `gFFI.close()` below only calls `sessionClose`
-@@ -225,6 +304,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
+@@ -195,7 +277,15 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
+     // down. The reconnect then re-attaches to the leaked session and is stuck on
+     // "Connecting...". Dispatching it here makes teardown happen synchronously on
+     // pop; the `sessionClose` in `gFFI.close()` becomes a no-op once removed.
+-    unawaited(bind.sessionClose(sessionId: sessionId));
++    // Only a Super release still on its way may go first.
++    final release = inputModel.superKeys.pending;
++    if (release == null) {
++      unawaited(bind.sessionClose(sessionId: sessionId));
++    } else {
++      unawaited(release
++          .timeout(const Duration(milliseconds: 300), onTimeout: () {})
++          .whenComplete(() => bind.sessionClose(sessionId: sessionId)));
++    }
+     // https://github.com/flutter/flutter/issues/64935
+     super.dispose();
+     gFFI.dialogManager.hideMobileActionsOverlay(store: false);
+@@ -225,6 +315,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
  
    @override
    void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -600,7 +645,7 @@ index 331be08..d5a27ef 100644
      if (state == AppLifecycleState.resumed) {
        trySyncClipboard();
      }
-@@ -584,8 +664,22 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
+@@ -584,8 +675,22 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
      );
    }
  
@@ -625,7 +670,20 @@ index 331be08..d5a27ef 100644
  
    Widget getRawPointerAndKeyBody(Widget child) {
      final ffiModel = Provider.of<FfiModel>(context);
-@@ -637,10 +731,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
+@@ -612,7 +717,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
+         mainAxisSize: MainAxisSize.max,
+         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+         children: <Widget>[
+-          Row(
++          // Scrolls when a narrow phone cannot fit every button.
++          Expanded(
++              child: SingleChildScrollView(
++                  scrollDirection: Axis.horizontal,
++                  child: Row(
+               children: <Widget>[
+                     IconButton(
+                       color: Colors.white,
+@@ -637,10 +746,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                        ? []
                        : gFFI.ffiModel.isPeerAndroid
                            ? [
@@ -637,7 +695,7 @@ index 331be08..d5a27ef 100644
                                IconButton(
                                  color: Colors.white,
                                  icon: const Icon(Icons.build),
-@@ -649,10 +740,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
+@@ -649,10 +755,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                )
                              ]
                            : [
@@ -646,9 +704,238 @@ index 331be08..d5a27ef 100644
 -                                  icon: Icon(Icons.keyboard),
 -                                  onPressed: openKeyboard),
 +                              _keyboardButton(),
++                              if (isAndroid &&
++                                  gFFI.ffiModel.pi.platform ==
++                                      kPeerPlatformLinux)
++                                SuperHoldButton(
++                                    key: const ValueKey('super-hold'),
++                                    keys: inputModel.superKeys),
                                if (bind.mainGetBuildinOption(
                                        key: kOptionHideToolbarKeyboardSettings) !=
                                    'Y')
+@@ -693,7 +802,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
+                         showActions(widget.id);
+                       },
+                     ),
+-                  ]),
++                  ]))),
+           Obx(() => IconButton(
+                 color: Colors.white,
+                 icon: Icon(Icons.expand_more),
+@@ -1087,7 +1196,7 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
+       wrap('Shift', () {
+         setState(() => inputModel.shift = !inputModel.shift);
+       }, active: inputModel.shift),
+-      wrap(isMac ? ' Cmd ' : ' Win ', () {
++      wrap(isMac ? ' Cmd ' : isLinux ? 'Super' : ' Win ', () {
+         setState(() => inputModel.command = !inputModel.command);
+       }, active: inputModel.command),
+     ];
+diff --git a/flutter/lib/mobile/widgets/hyprland_keys.dart b/flutter/lib/mobile/widgets/hyprland_keys.dart
+new file mode 100644
+index 0000000..66de6a5
+--- /dev/null
++++ b/flutter/lib/mobile/widgets/hyprland_keys.dart
+@@ -0,0 +1,132 @@
++import 'package:flutter/gestures.dart';
++import 'package:flutter/material.dart';
++
++import '../../models/super_keys.dart';
++
++const _shift = 0xE1;
++
++/// A menu entry: the keys as HID usages, so the remote layout does not matter.
++class HyprlandKey {
++  final String label;
++  final List<int> keys;
++  const HyprlandKey(this.label, this.keys);
++}
++
++const hyprlandActions = [
++  HyprlandKey('Super • лаунчер', [SuperKeys.left]),
++  HyprlandKey('Super+Space • раскладка', [SuperKeys.left, 0x2C]),
++  HyprlandKey('Super+V • буфер обмена', [SuperKeys.left, 0x19]),
++  HyprlandKey('Super+Shift+S • скриншот', [SuperKeys.left, _shift, 0x16]),
++  HyprlandKey('Super+C • закрыть окно', [SuperKeys.left, 0x06]),
++];
++
++const hyprlandWorkspaces = [
++  HyprlandKey('1', [SuperKeys.left, 0x1E]),
++  HyprlandKey('2', [SuperKeys.left, 0x1F]),
++  HyprlandKey('3', [SuperKeys.left, 0x20]),
++  HyprlandKey('4', [SuperKeys.left, 0x21]),
++  HyprlandKey('5', [SuperKeys.left, 0x22]),
++];
++
++const hyprlandFocus = [
++  HyprlandKey('←', [SuperKeys.left, 0x50]),
++  HyprlandKey('↑', [SuperKeys.left, 0x52]),
++  HyprlandKey('↓', [SuperKeys.left, 0x51]),
++  HyprlandKey('→', [SuperKeys.left, 0x4F]),
++];
++
++/// Menu rows; every choice closes the menu with its [HyprlandKey].
++List<Widget> hyprlandMenu(BuildContext dialog) => [
++      for (final item in hyprlandActions)
++        SimpleDialogOption(
++          onPressed: () => Navigator.pop(dialog, item),
++          child: Text(item.label),
++        ),
++      for (final (title, items) in const [
++        ('Super + рабочий стол', hyprlandWorkspaces),
++        ('Super + фокус окна', hyprlandFocus),
++      ])
++        Padding(
++          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
++          child: Column(
++            crossAxisAlignment: CrossAxisAlignment.start,
++            children: [
++              Text(title),
++              Wrap(children: [
++                for (final item in items)
++                  TextButton(
++                    style: TextButton.styleFrom(
++                        minimumSize: const Size(44, 44),
++                        padding: EdgeInsets.zero),
++                    onPressed: () => Navigator.pop(dialog, item),
++                    child: Text(item.label),
++                  ),
++              ]),
++            ],
++          ),
++        ),
++    ];
++
++/// Holds Super on the remote for exactly as long as the button is held.
++///
++/// Uses raw pointers: gesture recognizers would delay the down or cancel the
++/// hold when the finger drifts.
++class SuperHoldButton extends StatefulWidget {
++  final SuperKeys keys;
++  const SuperHoldButton({super.key, required this.keys});
++
++  @override
++  State<SuperHoldButton> createState() => _SuperHoldButtonState();
++}
++
++class _SuperHoldButtonState extends State<SuperHoldButton> {
++  int? _pointer;
++
++  void _down(PointerDownEvent event) {
++    if (_pointer != null || event.buttons & kPrimaryButton == 0) return;
++    setState(() => _pointer = event.pointer);
++    widget.keys.press(SuperKeys.left);
++  }
++
++  void _up(PointerEvent event) {
++    if (event.pointer != _pointer) return;
++    setState(() => _pointer = null);
++    widget.keys.release(SuperKeys.left);
++  }
++
++  @override
++  void dispose() {
++    if (_pointer != null) widget.keys.release(SuperKeys.left);
++    // The pointer route outlives the widget and still delivers the up.
++    _pointer = null;
++    super.dispose();
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    return Semantics(
++      button: true,
++      label: 'Super',
++      excludeSemantics: true,
++      child: Listener(
++        behavior: HitTestBehavior.opaque,
++        onPointerDown: _down,
++        onPointerUp: _up,
++        onPointerCancel: _up,
++        child: Container(
++          height: 40,
++          alignment: Alignment.center,
++          margin: const EdgeInsets.symmetric(horizontal: 4),
++          padding: const EdgeInsets.symmetric(horizontal: 10),
++          decoration: BoxDecoration(
++            color: _pointer == null ? Colors.white24 : Colors.redAccent,
++            borderRadius: BorderRadius.circular(20),
++          ),
++          child: const Text('Super',
++              style:
++                  TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
++        ),
++      ),
++    );
++  }
++}
+diff --git a/flutter/lib/models/input_model.dart b/flutter/lib/models/input_model.dart
+index f782b94..13da9cc 100644
+--- a/flutter/lib/models/input_model.dart
++++ b/flutter/lib/models/input_model.dart
+@@ -21,6 +21,7 @@ import '../common/widgets/keyboard_shortcuts/shortcut_utils.dart';
+ import 'input_modifier_utils.dart';
+ import 'local_flutter_shortcuts.dart';
+ import 'relative_mouse_model.dart';
++import 'super_keys.dart';
+ import '../common.dart';
+ import '../consts.dart';
+ 
+@@ -419,6 +420,8 @@ class InputModel {
+ 
+   final ToReleaseRawKeys toReleaseRawKeys = ToReleaseRawKeys();
+   final ToReleaseKeys toReleaseKeys = ToReleaseKeys();
++  late final superKeys = SuperKeys(
++      (usbHid, down) => newKeyboardMode('', usbHid, down, false));
+   late final _localFlutterShortcuts = LocalFlutterShortcutDispatcher(
+     onTriggered: (action) {
+       final ffi = parent.target;
+@@ -893,6 +896,13 @@ class InputModel {
+       handleKeyDownEventModifiers(e);
+     }
+ 
++    // Android repeats a held Super; the remote must see one down and one up.
++    if (isAndroid &&
++        peerPlatform != kPeerPlatformAndroid &&
++        superKeys.handleKeyEvent(e)) {
++      return KeyEventResult.handled;
++    }
++
+     bool isMobileAndMapMode = false;
+     if (isMobile) {
+       // Do not use map mode if mobile -> Android. Android does not support map mode for now.
+@@ -1238,10 +1248,10 @@ class InputModel {
+   }
+ 
+   /// Send Key Event
+-  void newKeyboardMode(
++  Future<void> newKeyboardMode(
+       String character, int usbHid, bool down, bool iosCapsLock) {
+     final lockModes = _buildLockModes(iosCapsLock);
+-    bind.sessionHandleFlutterKeyEvent(
++    return bind.sessionHandleFlutterKeyEvent(
+         sessionId: sessionId,
+         character: character,
+         usbHid: usbHid,
+@@ -1350,7 +1360,8 @@ class InputModel {
+         alt: alt,
+         ctrl: ctrl,
+         shift: shift,
+-        command: command);
++        // The peer releases modifiers that an event does not mention.
++        command: command || superKeys.isHeld);
+   }
+ 
+   static Map<String, dynamic> getMouseEventMove() => {
+@@ -1433,7 +1444,7 @@ class InputModel {
+     if (ctrl) evt['ctrl'] = 'true';
+     if (shift) evt['shift'] = 'true';
+     if (alt) evt['alt'] = 'true';
+-    if (command) evt['command'] = 'true';
++    if (command || superKeys.isHeld) evt['command'] = 'true';
+     return evt;
+   }
+ 
 diff --git a/flutter/lib/models/server_model.dart b/flutter/lib/models/server_model.dart
 index 3e99be9..ff0e843 100644
 --- a/flutter/lib/models/server_model.dart
@@ -661,6 +948,401 @@ index 3e99be9..ff0e843 100644
      _isStart = true;
      notifyListeners();
      parent.target?.ffiModel.updateEventListener(parent.target!.sessionId, "");
+diff --git a/flutter/lib/models/super_keys.dart b/flutter/lib/models/super_keys.dart
+new file mode 100644
+index 0000000..3c409fb
+--- /dev/null
++++ b/flutter/lib/models/super_keys.dart
+@@ -0,0 +1,112 @@
++import 'dart:async';
++
++import 'package:flutter/foundation.dart';
++import 'package:flutter/services.dart';
++
++/// The HID usage of the Super key [event] belongs to, or null for other keys.
++///
++/// Left and right stay distinct. Input without a scan code has no real HID
++/// usage on Android, only then the logical key decides.
++int? superKeyUsbHid(KeyEvent event) {
++  final physical = event.physicalKey;
++  if (physical == PhysicalKeyboardKey.metaLeft) return SuperKeys.left;
++  if (physical == PhysicalKeyboardKey.metaRight) return SuperKeys.right;
++  if (physical.usbHidUsage >> 20 == 0) return null;
++  final logical = event.logicalKey;
++  if (logical == LogicalKeyboardKey.metaRight) return SuperKeys.right;
++  if (logical == LogicalKeyboardKey.metaLeft ||
++      logical == LogicalKeyboardKey.superKey) {
++    return SuperKeys.left;
++  }
++  return null;
++}
++
++/// Owns the Super keys held on the remote.
++///
++/// The remote desktop gives meaning to how long Super is held and to every key
++/// pressed meanwhile, so each hold is exactly one down and one up. Sends are
++/// chained because the FFI thread pool does not keep the order of overlapping
++/// calls.
++class SuperKeys {
++  static const left = 0xE3;
++  static const right = 0xE7;
++
++  SuperKeys(this._send);
++
++  final Future<void> Function(int usbHid, bool down) _send;
++  final _held = <int>{};
++  Future<void>? _pending;
++
++  bool get isHeld => _held.isNotEmpty;
++
++  /// Completes when everything queued so far was sent; null when idle.
++  Future<void>? get pending => _pending;
++
++  /// Consumes physical Super events, including auto repeats: after a forced
++  /// release a repeat of the still pressed key must not start a new hold.
++  bool handleKeyEvent(KeyEvent event) {
++    final key = superKeyUsbHid(event);
++    if (key == null) return false;
++    if (event is KeyDownEvent) {
++      press(key);
++    } else if (event is KeyUpEvent) {
++      release(key);
++    }
++    return true;
++  }
++
++  void press(int key) {
++    if (_held.add(key)) _enqueue(() => _send(key, true));
++  }
++
++  void release(int key) {
++    if (_held.remove(key)) _enqueue(() => _send(key, false));
++  }
++
++  void releaseAll() => _held.toList().forEach(release);
++
++  /// Clears a hold the remote may still have from a connection that broke
++  /// before the up arrived. Linux ignores the up of a key that is not down.
++  void releaseStale() {
++    for (final key in const [left, right]) {
++      if (!_held.contains(key)) _enqueue(() => _send(key, false));
++    }
++  }
++
++  /// Presses [keys] in order, then releases them in reverse order.
++  Future<void> chord(List<int> keys) {
++    releaseAll();
++    return _enqueue(() async {
++      final pressed = <int>[];
++      try {
++        for (final key in keys) {
++          pressed.add(key);
++          await _send(key, true);
++        }
++      } finally {
++        for (final key in pressed.reversed) {
++          await _send(key, false);
++        }
++      }
++    });
++  }
++
++  Future<void> _enqueue(Future<void> Function() action) {
++    Future<void> run() async {
++      try {
++        await action();
++      } catch (e) {
++        debugPrint('Super key input failed: $e');
++      }
++    }
++
++    // An idle queue sends at once, so a following ordinary key stays behind.
++    final previous = _pending;
++    final next = previous == null ? run() : previous.then((_) => run());
++    _pending = next;
++    next.whenComplete(() {
++      if (identical(_pending, next)) _pending = null;
++    });
++    return next;
++  }
++}
+diff --git a/flutter/test/hyprland_keys_test.dart b/flutter/test/hyprland_keys_test.dart
+new file mode 100644
+index 0000000..9ba78d8
+--- /dev/null
++++ b/flutter/test/hyprland_keys_test.dart
+@@ -0,0 +1,136 @@
++import 'package:flutter/material.dart';
++import 'package:flutter/services.dart';
++import 'package:flutter_hbb/mobile/widgets/hyprland_keys.dart';
++import 'package:flutter_hbb/models/super_keys.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++void main() {
++  late List<String> sent;
++  late SuperKeys keys;
++
++  setUp(() {
++    sent = [];
++    keys = SuperKeys((hid, down) async => sent.add(down ? '+' : '-'));
++  });
++
++  Future<void> pumpButton(WidgetTester tester) => tester.pumpWidget(
++      MaterialApp(home: Center(child: SuperHoldButton(keys: keys))));
++
++  testWidgets('holds Super for as long as the finger stays', (tester) async {
++    await pumpButton(tester);
++    final finger = await tester
++        .startGesture(tester.getCenter(find.byType(SuperHoldButton)));
++    expect(sent, ['+']);
++    await tester.pump(const Duration(seconds: 5));
++    // Drifting off the button is not a release.
++    await finger.moveBy(const Offset(0, 200));
++    await tester.pump(const Duration(seconds: 5));
++    expect(sent, ['+']);
++    await finger.up();
++    await tester.pump();
++    expect(sent, ['+', '-']);
++  });
++
++  testWidgets('a canceled gesture releases', (tester) async {
++    await pumpButton(tester);
++    final finger = await tester
++        .startGesture(tester.getCenter(find.byType(SuperHoldButton)));
++    await finger.cancel();
++    await tester.pump();
++    expect(sent, ['+', '-']);
++  });
++
++  testWidgets('removing the held button releases', (tester) async {
++    await pumpButton(tester);
++    final finger = await tester
++        .startGesture(tester.getCenter(find.byType(SuperHoldButton)));
++    await tester.pumpWidget(const SizedBox());
++    expect(sent, ['+', '-']);
++    await finger.up();
++    await tester.pump();
++    expect(sent, ['+', '-']);
++  });
++
++  testWidgets('a second finger does not end the hold', (tester) async {
++    await pumpButton(tester);
++    final center = tester.getCenter(find.byType(SuperHoldButton));
++    final first = await tester.startGesture(center, pointer: 1);
++    final second = await tester.startGesture(center, pointer: 2);
++    await second.up();
++    expect(sent, ['+']);
++    await first.up();
++    await tester.pump();
++    expect(sent, ['+', '-']);
++  });
++
++  testWidgets('works inside a horizontally scrolling toolbar', (tester) async {
++    await tester.pumpWidget(MaterialApp(
++        home: SingleChildScrollView(
++            scrollDirection: Axis.horizontal,
++            child: Row(children: [
++              SuperHoldButton(keys: keys),
++              const SizedBox(width: 2000, height: 40),
++            ]))));
++    final finger = await tester
++        .startGesture(tester.getCenter(find.byType(SuperHoldButton)));
++    await finger.moveBy(const Offset(-60, 0));
++    await tester.pump(const Duration(seconds: 1));
++    expect(sent, ['+']);
++    await finger.up();
++    await tester.pump();
++    expect(sent, ['+', '-']);
++  });
++
++  testWidgets('a menu choice returns its keys', (tester) async {
++    Object? result;
++    await tester.pumpWidget(MaterialApp(
++        home: Builder(
++            builder: (context) => TextButton(
++                onPressed: () async {
++                  result = await showDialog<Object>(
++                      context: context,
++                      builder: (dialog) =>
++                          SimpleDialog(children: hyprlandMenu(dialog)));
++                },
++                child: const Text('open')))));
++    await tester.tap(find.text('open'));
++    await tester.pumpAndSettle();
++    await tester.tap(find.text('3'));
++    await tester.pumpAndSettle();
++    expect((result as HyprlandKey).keys,
++        [SuperKeys.left, PhysicalKeyboardKey.digit3.usbHidUsage & 0xFFFF]);
++  });
++
++  test('menu key codes match their labels', () {
++    int hid(PhysicalKeyboardKey key) => key.usbHidUsage & 0xFFFF;
++    final expected = {
++      'Super': <PhysicalKeyboardKey>[],
++      'Super+Space': [PhysicalKeyboardKey.space],
++      'Super+V': [PhysicalKeyboardKey.keyV],
++      'Super+Shift+S': [
++        PhysicalKeyboardKey.shiftLeft,
++        PhysicalKeyboardKey.keyS
++      ],
++      'Super+C': [PhysicalKeyboardKey.keyC],
++      '1': [PhysicalKeyboardKey.digit1],
++      '2': [PhysicalKeyboardKey.digit2],
++      '3': [PhysicalKeyboardKey.digit3],
++      '4': [PhysicalKeyboardKey.digit4],
++      '5': [PhysicalKeyboardKey.digit5],
++      '←': [PhysicalKeyboardKey.arrowLeft],
++      '↑': [PhysicalKeyboardKey.arrowUp],
++      '↓': [PhysicalKeyboardKey.arrowDown],
++      '→': [PhysicalKeyboardKey.arrowRight],
++    };
++    final menu = [...hyprlandActions, ...hyprlandWorkspaces, ...hyprlandFocus];
++    expect({
++      for (final item in menu) item.label.split(' • ').first: item.keys
++    }, {
++      for (final entry in expected.entries)
++        entry.key: [hid(PhysicalKeyboardKey.metaLeft), ...entry.value.map(hid)]
++    });
++    // Super+M ends the desktop session.
++    expect(menu.expand((item) => item.keys),
++        isNot(contains(hid(PhysicalKeyboardKey.keyM))));
++  });
++}
+diff --git a/flutter/test/super_keys_test.dart b/flutter/test/super_keys_test.dart
+new file mode 100644
+index 0000000..1a8aabc
+--- /dev/null
++++ b/flutter/test/super_keys_test.dart
+@@ -0,0 +1,129 @@
++import 'dart:async';
++
++import 'package:flutter/services.dart';
++import 'package:flutter_hbb/models/super_keys.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++const _l = PhysicalKeyboardKey.metaLeft;
++const _r = PhysicalKeyboardKey.metaRight;
++
++KeyEvent _down(PhysicalKeyboardKey key,
++        [LogicalKeyboardKey logical = LogicalKeyboardKey.metaLeft]) =>
++    KeyDownEvent(
++        physicalKey: key, logicalKey: logical, timeStamp: Duration.zero);
++KeyEvent _repeat(PhysicalKeyboardKey key) => KeyRepeatEvent(
++    physicalKey: key,
++    logicalKey: LogicalKeyboardKey.metaLeft,
++    timeStamp: Duration.zero);
++KeyEvent _up(PhysicalKeyboardKey key) => KeyUpEvent(
++    physicalKey: key,
++    logicalKey: LogicalKeyboardKey.metaLeft,
++    timeStamp: Duration.zero);
++
++void main() {
++  late List<String> sent;
++  late SuperKeys keys;
++
++  setUp(() {
++    sent = [];
++    keys = SuperKeys((hid, down) async =>
++        sent.add('${hid.toRadixString(16)}${down ? '+' : '-'}'));
++  });
++
++  test('a hold with auto repeat is one down and one up', () async {
++    expect(keys.handleKeyEvent(_down(_l)), isTrue);
++    expect(sent, ['e3+'], reason: 'the down must not wait for the up');
++    for (var i = 0; i < 20; i++) {
++      expect(keys.handleKeyEvent(_repeat(_l)), isTrue);
++    }
++    await pumpEventQueue();
++    expect(sent, ['e3+']);
++    expect(keys.isHeld, isTrue);
++    keys.handleKeyEvent(_up(_l));
++    await pumpEventQueue();
++    expect(sent, ['e3+', 'e3-']);
++    expect(keys.isHeld, isFalse);
++    expect(keys.pending, isNull);
++  });
++
++  test('left and right Super stay distinct', () async {
++    keys.handleKeyEvent(_down(_r, LogicalKeyboardKey.metaRight));
++    keys.handleKeyEvent(_up(_r));
++    await pumpEventQueue();
++    expect(sent, ['e7+', 'e7-']);
++  });
++
++  test('a key without a scan code is recognized logically', () {
++    const noScanCode = PhysicalKeyboardKey(0x1100000076);
++    expect(superKeyUsbHid(_down(noScanCode, LogicalKeyboardKey.metaRight)),
++        SuperKeys.right);
++    expect(superKeyUsbHid(_down(noScanCode, LogicalKeyboardKey.keyA)), isNull);
++    expect(superKeyUsbHid(_down(PhysicalKeyboardKey.altLeft)), isNull);
++  });
++
++  test('ordinary keys are not consumed', () {
++    expect(
++        keys.handleKeyEvent(
++            _down(PhysicalKeyboardKey.keyC, LogicalKeyboardKey.keyC)),
++        isFalse);
++    expect(sent, isEmpty);
++  });
++
++  test('a forced release is final until the next press', () async {
++    keys.handleKeyEvent(_down(_l));
++    keys.releaseAll();
++    keys.releaseAll();
++    keys.handleKeyEvent(_repeat(_l));
++    keys.handleKeyEvent(_up(_l));
++    await pumpEventQueue();
++    expect(sent, ['e3+', 'e3-']);
++    keys.handleKeyEvent(_down(_l));
++    await pumpEventQueue();
++    expect(sent.last, 'e3+');
++  });
++
++  test('the up never overtakes a slow down', () async {
++    final gate = Completer<void>();
++    keys = SuperKeys((hid, down) async {
++      if (down) await gate.future;
++      sent.add(down ? '+' : '-');
++    });
++    keys.press(SuperKeys.left);
++    keys.release(SuperKeys.left);
++    await pumpEventQueue();
++    expect(sent, isEmpty);
++    expect(keys.pending, isNotNull);
++    gate.complete();
++    await keys.pending;
++    expect(sent, ['+', '-']);
++  });
++
++  test('a failed send does not block the release', () async {
++    keys = SuperKeys((hid, down) async {
++      if (down) throw StateError('closed');
++      sent.add('-');
++    });
++    keys.press(SuperKeys.left);
++    keys.release(SuperKeys.left);
++    await pumpEventQueue();
++    expect(sent, ['-']);
++  });
++
++  test('chords nest and end an earlier hold first', () async {
++    keys.press(SuperKeys.left);
++    await keys.chord([SuperKeys.left, 0xE1, 0x16]);
++    expect(sent, ['e3+', 'e3-', 'e3+', 'e1+', '16+', '16-', 'e1-', 'e3-']);
++    expect(keys.isHeld, isFalse);
++  });
++
++  test('reconnect cleanup only sends ups and spares a current hold', () async {
++    keys.releaseStale();
++    await pumpEventQueue();
++    expect(sent, ['e3-', 'e7-']);
++    sent.clear();
++    keys.press(SuperKeys.left);
++    keys.releaseStale();
++    await pumpEventQueue();
++    expect(sent, ['e3+', 'e7-']);
++  });
++}
 diff --git a/src/flutter_ffi.rs b/src/flutter_ffi.rs
 index 6969ace..a0eee8b 100644
 --- a/src/flutter_ffi.rs
